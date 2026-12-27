@@ -459,11 +459,20 @@ function drawForm(eligible, mask, previousRoot, level=1) {
   const regular = eligible.filter(form => form.mask === 0);
   const marked = eligible.filter(form => form.mask !== 0);
   const selectedCount = categories.filter(([key]) => (mask & bit[key]) !== 0).length;
-  const group = !marked.length || (regular.length && Math.random() < regularOdds[selectedCount])
-    ? regular : marked;
-  const fresh = group.filter(form => form.root !== previousRoot);
-  const candidates = fresh.length ? fresh : group;
-  const featured = group === marked ? featuredForms(candidates,level) : [];
+  const regularChance = !marked.length ? 1 : regular.length ? regularOdds[selectedCount] : 0;
+  const group = Math.random() < regularChance ? regular : marked;
+  const ordinary = group.filter(form => !form.specialPassive);
+  const passives = group.filter(form => form.specialPassive && form.root !== previousRoot);
+  // The first draw already reserved the regular share, so scale the 5% to this branch.
+  if (passives.length && (!ordinary.length || Math.random() < specialPassiveChance / (1 - regularChance))) {
+    const root = sample([...new Set(passives.map(form => form.root))]);
+    return sample(passives.filter(form => form.root === root));
+  }
+  const remaining = ordinary.length ? ordinary : group;
+  const fresh = remaining.filter(form => form.root !== previousRoot);
+  const candidates = fresh.length ? fresh : remaining;
+  const featured = group === marked && Math.random() < combinedOdds[level]
+    ? candidates.filter(form => combinesGzarot(form)) : [];
   const uncommon = level === 3 ? candidates.filter(form => lessCommon.has(form.root + " " + form.stem)) : [];
   const choices = featured.length ? featured : uncommon.length ? uncommon : candidates;
   if (level === 1) return sample(choices);
@@ -472,18 +481,10 @@ function drawForm(eligible, mask, previousRoot, level=1) {
   return choices.find((form, i) => (ticket -= weights[i]) < 0) ?? choices.at(-1);
 }
 
-// Within eligible non-regular draws, reserve a share for infrequent teaching patterns.
-const specialPassiveOdds = [0,.14,.22,.26];
+// Total share across all spins where these forms are available.
+const specialPassiveChance = .05;
 const combinedOdds = [0,.10,.17,.23];
 const combinesGzarot = form => (form.mask & (form.mask - 1)) !== 0;
-function featuredForms(candidates, level) {
-  const passives = candidates.filter(form => form.specialPassive);
-  const combined = candidates.filter(form => !form.specialPassive && combinesGzarot(form));
-  const passiveShare = passives.length ? specialPassiveOdds[level] : 0;
-  const ticket = Math.random();
-  if (ticket < passiveShare) return passives;
-  return ticket < passiveShare + combinedOdds[level] ? combined : [];
-}
 
 const promptKey = form => [form.root,form.stem,form.tense,form.person].join("|");
 const spellingsByRoot = new Map();
