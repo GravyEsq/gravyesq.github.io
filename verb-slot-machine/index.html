@@ -88,7 +88,7 @@
   .setup{margin-top:4px}
   .setup summary{font-size:1.06rem;min-height:44px;align-content:center}
   .levels{margin:0 0 12px}
-  .levels button{padding:7px 12px;font-size:1.12rem}
+  .levels button{min-width:44px;padding:7px 12px;font-size:1.12rem}
   .active-level{white-space:nowrap}
   .shaking .rim{animation:shake .22s linear infinite}
   @keyframes shake{
@@ -175,9 +175,9 @@
   <summary>רמת קושי וגזרות</summary>
   <fieldset id="difficulty" class="levels">
     <legend>רמת קושי</legend>
-    <button class="mini" type="button" data-level="1" aria-pressed="true" aria-label="רמה 1, רגיל">👶 <span aria-hidden="true">1</span></button>
-    <button class="mini" type="button" data-level="2" aria-pressed="false" aria-label="רמה 2, מאתגר">👨 <span aria-hidden="true">2</span></button>
-    <button class="mini" type="button" data-level="3" aria-pressed="false" aria-label="רמה 3, פעלים שכיחים פחות">💀 <span aria-hidden="true">3</span></button>
+    <button class="mini" type="button" data-level="1" aria-pressed="true" aria-label="רמה 1, רגיל">👶</button>
+    <button class="mini" type="button" data-level="2" aria-pressed="false" aria-label="רמה 2, מאתגר">👨</button>
+    <button class="mini" type="button" data-level="3" aria-pressed="false" aria-label="רמה 3, פעלים שכיחים פחות">💀</button>
   </fieldset>
   <fieldset id="filters">
     <legend>גזרות לתרגול</legend>
@@ -455,7 +455,7 @@ function challengeWeight(form) {
     + 3 * Number(Boolean(weak)) + 2 * Number(Boolean(assimilated)) + 3 * Number(form.tense === "ציווי");
 }
 
-function drawForm(eligible, mask, previousRoot, level=1) {
+function drawForm(eligible, mask, previousRoot, level=1, history=[]) {
   const regular = eligible.filter(form => form.mask === 0);
   const marked = eligible.filter(form => form.mask !== 0);
   const selectedCount = categories.filter(([key]) => (mask & bit[key]) !== 0).length;
@@ -474,9 +474,33 @@ function drawForm(eligible, mask, previousRoot, level=1) {
   const featured = group === marked && Math.random() < combinedOdds[level]
     ? candidates.filter(form => combinesGzarot(form)) : [];
   const uncommon = level === 3 ? candidates.filter(form => lessCommon.has(form.root + " " + form.stem)) : [];
-  const choices = featured.length ? featured : uncommon.length ? uncommon : candidates;
-  if (level === 1) return sample(choices);
-  const weights = choices.map(challengeWeight);
+  // A narrow filter can leave very few advanced roots. Prefer them without exhausting variety.
+  const enoughUncommon = new Set(uncommon.map(form => form.root)).size >= 4;
+  const choices = featured.length ? featured : enoughUncommon ? uncommon : candidates;
+  const formsPerRoot = new Map();
+  const formsPerBuilding = new Map();
+  for (const form of choices) {
+    formsPerRoot.set(form.root, (formsPerRoot.get(form.root) || 0) + 1);
+    const binyan = building[form.stem][0];
+    formsPerBuilding.set(binyan, (formsPerBuilding.get(binyan) || 0) + 1);
+  }
+  const recentRoots = new Set(history.slice(-4).map(form => form.root));
+  const previous = history.at(-1);
+  const earlier = history.at(-2);
+  const repeatStem = previous && earlier && building[previous.stem][0] === building[earlier.stem][0]
+    ? building[previous.stem][0] : "";
+  const repeatTense = previous && earlier && previous.tense === earlier.tense ? previous.tense : "";
+  const weights = choices.map(form => {
+    const challenge = level === 1 ? 1 : challengeWeight(form);
+    const frequency = level === 3 && !enoughUncommon && !featured.length
+      && lessCommon.has(form.root + " " + form.stem) ? 2.5 : 1;
+    // Normalize by the square root so richer paradigms get some, rather than all, of their raw advantage.
+    const rootWeight = (recentRoots.has(form.root) ? .45 : 1) / Math.sqrt(formsPerRoot.get(form.root));
+    const binyan = building[form.stem][0];
+    const stemWeight = (binyan === repeatStem ? .57 : 1) / Math.pow(formsPerBuilding.get(binyan), .22);
+    const tenseWeight = form.tense === repeatTense ? .65 : 1;
+    return challenge * frequency * rootWeight * stemWeight * tenseWeight;
+  });
   let ticket = Math.random() * weights.reduce((sum, weight) => sum + weight, 0);
   return choices.find((form, i) => (ticket -= weights[i]) < 0) ?? choices.at(-1);
 }
@@ -528,6 +552,7 @@ try { activeMask = Number(localStorage.getItem(storageKey)) & allBits; } catch {
 let result;
 let running = false;
 let lastRoot = "";
+const drawHistory = [];
 let pool = [];
 let pull = null;
 let consumedPointer = false;
@@ -603,7 +628,7 @@ function updateControls() {
   byId("run-actions").hidden = !contest || round !== "failed";
   byId("score").textContent = score;
   byId("best").textContent = personalBests[level];
-  byId("active-level").textContent = ["","👶","👨","💀"][level] + " רמה " + level;
+  byId("active-level").textContent = ["","👶","👨","💀"][level];
   scoreboard.classList.toggle("failed",round === "failed");
 }
 
@@ -683,8 +708,10 @@ function animateReel(reel, value, candidates, target, duration) {
 async function spin() {
   if (running || !pool.length || (mode === "contest" && !["ready","correct"].includes(round))) return;
   running = true;
-  const selected = drawForm(pool, activeMask, lastRoot, level);
+  const selected = drawForm(pool, activeMask, lastRoot, level, drawHistory);
   lastRoot = selected.root;
+  drawHistory.push(selected);
+  if (drawHistory.length > 4) drawHistory.shift();
   conceal();
   updateControls();
   const contest = mode === "contest";
