@@ -381,7 +381,7 @@ const lessCommon = new Set([
   "טוס Hifil","ריח Hifil","טהר Hitpael","דבק Hitpael"
 ]);
 const passiveNifal = new Set(["כתב","בדק","בשל","אמר","מצא","בני","ילד","יצר"]);
-const changedHitpael = new Set(["סכל","טהר","דבק"]);
+const changedHitpael = new Set(["סכל","טהר","דבק","זכך","צנף"]);
 const normalizeAnswer = word => word.normalize("NFKC").replace(/\p{M}/gu,"").trim();
 
 function academySource(root, stem) {
@@ -440,8 +440,84 @@ function formBank(sourceText) {
   });
 }
 
-const bank = [...formBank(document.getElementById("attested-forms").textContent), ...passiveBank()];
-const available = mask => bank.filter(form => (form.mask & mask) === form.mask);
+const advancedRows = `
+בוש Kal W|1:בּוֹשָׁה|3:יֵבוֹשׁ|10:לֵבוֹשׁ|19:תֵּבוֹשִׁי|4:בּוֹשׁ|14:בֹּשְׁנוּ~בושנו
+בצבץ Piel Q|1:בִּצְבְּצָה|3:יְבַצְבֵּץ|5:מְבַצְבֶּצֶת|10:לְבַצְבֵּץ|6:מְבַצְבְּצִים|17:בִּצְבְּצוּ
+בצר Nifal -|1:נִבְצְרָה|3:יִבָּצֵר~ייבצר|5:נִבְצֶרֶת|10:לְהִבָּצֵר~להיבצר|7:נִבְצָרוֹת|20:תִּבָּצֵר~תיבצר
+גוע Kal W|1:גָּוְעָה~גוועה|3WG:יִגְוַע~יגווע|5WG:גּוֹוַעַת|10WG:לִגְוֹעַ~לגווע|4WG:גּוֹוֵעַ|22:תִּגְוְעוּ~תגוועו
+גמא Kal A|1-:גָּמְאָה|3:יִגְמָא|5:גּוֹמֵאת|8:גְּמָא|10-:לִגְמֹא~לגמוא|6-:גּוֹמְאִים|25-:גִּמְאוּ
+גמד Pual -|1:גֻּמְּדָה~גומדה|3:יְגֻמַּד~יגומד|5:מְגֻמֶּדֶת~מגומדת|24:יְגֻמְּדוּ~יגומדו|7:מְגֻמָּדוֹת~מגומדות|14:גֻּמַּדְנוּ~גומדנו
+דלי Kal L|1:דָּלְתָה|3:יִדְלֶה|8:דְּלֵה|10:לִדְלוֹת|24:יִדְלוּ|30:דְּלוּיוֹת|4:דּוֹלֶה|17:דָּלוּ|28:דְּלוּיָה
+זכך Hitpael -|1:הִזְדַּכְּכָה|3:יִזְדַּכֵּךְ|5:מִזְדַּכֶּכֶת|8:הִזְדַּכֵּךְ|10:לְהִזְדַּכֵּךְ|19:תִּזְדַּכְּכִי|6:מִזְדַּכְּכִים|20:תִּזְדַּכֵּךְ
+זכר Hufal -|1:הֻזְכְּרָה~הוזכרה|3:יֻזְכַּר~יוזכר|5:מֻזְכֶּרֶת~מוזכרת|24:יֻזְכְּרוּ~יוזכרו|7:מֻזְכָּרוֹת~מוזכרות|22:תֻּזְכְּרוּ~תוזכרו
+חבא Nifal G|1:נֶחְבְּאָה|3GA:יֵחָבֵא~ייחבא|5GA:נֶחְבֵּאת|8GA:הֵחָבֵא~היחבא|10GA:לְהֵחָבֵא~להיחבא|19:תֵּחָבְאִי~תיחבאי|4:נֶחְבָּא|25:הֵחָבְאוּ~היחבאו
+חתר Kal -|1:חָתְרָה|3G:יַחְתֹּר~יחתור|5:חוֹתֶרֶת|8G:חֲתֹר~חתור|10G:לַחְתֹּר~לחתור|6:חוֹתְרִים|14:חָתַרְנוּ
+טאטא Piel QA|1Q:טִאְטְאָה~טיאטאה|3Q:יְטַאְטֵא|5:מְטַאְטֵאת|10Q:לְטַאְטֵא|7Q:מְטַאְטְאוֹת|17Q:טִאְטְאוּ~טיאטאו
+ינק Hifil Y|1:הֵינִיקָה~הניקה|3:יֵינִיק~יניק|5:מֵינִיקָה~מניקה/מינקת|8:הֵינֵק~הנק|10:לְהֵינִיק~להניק|4:מֵינִיק~מניק|20:תֵּינִיק~תניק
+יסד Nifal Y|1:נוֹסְדָה|3:יִוָּסֵד~ייווסד|5:נוֹסֶדֶת|8:הִוָּסֵד~היווסד|10:לְהִוָּסֵד~להיווסד|6:נוֹסָדִים|22:תִּוָּסְדוּ~תיווסדו
+יעד Hufal Y|1YG:הוּעֲדָה|3:יוּעַד|5:מוּעֶדֶת~מועדה|24YG:יוּעֲדוּ|7:מוּעָדוֹת
+יצק Hufal Y|1:הוּצְקָה|3:יוּצַק|5:מוּצֶקֶת|19:תּוּצְקִי|4:מוּצָק|14:הוּצַקְנוּ
+יצת Hifil Y|1:הִצִּיתָה|3:יַצִּית|5:מַצִּיתָה|8:הַצֵּת|10:לְהַצִּית|6:מַצִּיתִים|17:הִצִּיתוּ
+יקץ Hifil Y|1:הֵקִיצָה|3:יָקִיץ|5:מְקִיצָה|8:הָקֵץ|10:לְהָקִיץ|19:תָּקִיצִי|7:מְקִיצוֹת|20:תָּקִיץ
+כחש Piel G|1:כִּחֲשָׁה~כיחשה|3:יְכַחֵשׁ|5:מְכַחֶשֶׁת|8:כַּחֵשׁ|10:לְכַחֵשׁ|4:מְכַחֵשׁ|22:תְּכַחֲשׁוּ
+כרבל Hitpael Q|1:הִתְכַּרְבְּלָה|3:יִתְכַּרְבֵּל|5:מִתְכַּרְבֶּלֶת|10:לְהִתְכַּרְבֵּל|6:מִתְכַּרְבְּלִים|25:הִתְכַּרְבְּלוּ
+כרי Kal L|1:כָּרְתָה|3:יִכְרֶה|8:כְּרֵה|10:לִכְרוֹת|19:תִּכְרִי|30:כְּרוּיוֹת|7:כּוֹרוֹת|14:כָּרִינוּ|28:כְּרוּיָה
+כרך Nifal -|1:נִכְרְכָה|3:יִכָּרֵךְ~ייכרך|5:נִכְרֶכֶת|8:הִכָּרֵךְ~היכרך|10:לְהִכָּרֵךְ~להיכרך|4:נִכְרָךְ|17:נִכְרְכוּ
+לון Kal W|1:לָנָה|3:יָלוּן~ילין|8:לוּן~לין|10:לָלוּן~ללין|19:תָּלוּנִי~תליני|6:לָנִים|20:תָּלוּן~תלין
+מוט Hitpolel W|1:הִתְמוֹטְטָה|3:יִתְמוֹטֵט|5:מִתְמוֹטֶטֶת|10:לְהִתְמוֹטֵט|7:מִתְמוֹטְטוֹת|22:תִּתְמוֹטְטוּ
+מחי Kal L|1GL:מָחֲתָה|3:יִמְחֶה|8:מְחֵה|10:לִמְחוֹת|19:תִּמְחִי|4:מוֹחֶה|25:מְחוּ
+נכל Hitpael -|1:הִתְנַכְּלָה|3:יִתְנַכֵּל|5:מִתְנַכֶּלֶת|8:הִתְנַכֵּל|10:לְהִתְנַכֵּל|6:מִתְנַכְּלִים|14:הִתְנַכַּלְנוּ
+נצח Hitpael -|1:הִתְנַצְּחָה|3G:יִתְנַצֵּחַ|5G:מִתְנַצַּחַת|8G:הִתְנַצַּח|10G:לְהִתְנַצֵּחַ|19:תִּתְנַצְּחִי|7:מִתְנַצְּחוֹת|17:הִתְנַצְּחוּ
+נשב Hifil N|1:הִשִּׁיבָה|3:יַשִּׁיב|5:מַשִּׁיבָה|8:הַשֵּׁב|10:לְהַשִּׁיב|4:מַשִּׁיב|20:תַּשִּׁיב
+נשל Hifil N|1:הִשִּׁילָה|3:יַשִּׁיל|5:מַשִּׁילָה|8:הַשֵּׁל|10:לְהַשִּׁיל|6:מַשִּׁילִים|22:תַּשִּׁילוּ
+נתז Hifil N|1:הִתִּיזָה|3:יַתִּיז|5:מַתִּיזָה|8:הַתֵּז|10:לְהַתִּיז|7:מַתִּיזוֹת|25:הַתִּיזוּ
+נתך Nifal N|1:נִתְּכָה~ניתכה|3:יִנָּתֵךְ~יינתך|5:נִתֶּכֶת~ניתכת|8:הִנָּתֵךְ~הינתך|10:לְהִנָּתֵךְ~להינתך|4:נִתָּךְ~ניתך|14:נִתַּכְנוּ~ניתכנו
+נתק Hifil N|1:הִתִּיקָה|3:יַתִּיק|5:מַתִּיקָה|8:הַתֵּק|10:לְהַתִּיק|6:מַתִּיקִים|17:הִתִּיקוּ
+סוג Nifal W|1:נָסוֹגָה|3:יִסּוֹג~ייסוג|5:נְסוֹגָה|8:הִסּוֹג~היסוג|10:לְהִסּוֹג~להיסוג|7:נְסוֹגוֹת|20:תִּסּוֹג~תיסוג
+סכל Pual -|1:סֻכְּלָה~סוכלה|3:יְסֻכַּל~יסוכל|5:מְסֻכֶּלֶת~מסוכלת|24:יְסֻכְּלוּ~יסוכלו|4:מְסֻכָּל~מסוכל|22:תְּסֻכְּלוּ~תסוכלו
+סלף Pual -|1:סֻלְּפָה~סולפה|3:יְסֻלַּף~יסולף|5:מְסֻלֶּפֶת~מסולפת|19:תְּסֻלְּפִי~תסולפי|6:מְסֻלָּפִים~מסולפים
+סתת Piel -|1:סִתְּתָה~סיתתה|3:יְסַתֵּת|5:מְסַתֶּתֶת|8:סַתֵּת|10:לְסַתֵּת|7:מְסַתְּתוֹת|14:סִתַּתְנוּ~סיתתנו
+עטר Nifal G|1:נֶעֶטְרָה|3:יֵעָטֵר~ייעטר|5:נֶעֱטֶרֶת|8:הֵעָטֵר~היעטר|10:לְהֵעָטֵר~להיעטר|4:נֶעֱטָר|17:נֶעֶטְרוּ
+פוג Hifil W|1:הֵפִיגָה|3:יָפִיג|5:מְפִיגָה|8:הָפֵג|10:לְהָפִיג|6:מְפִיגִים|20:תָּפִיג
+פרפר Piel Q|1:פִּרְפְּרָה|3:יְפַרְפֵּר|5:מְפַרְפֶּרֶת|8:פַּרְפֵּר|10:לְפַרְפֵּר|7:מְפַרְפְּרוֹת|22:תְּפַרְפְּרוּ
+צמא Kal A|1-:צָמְאָה|3:יִצְמָא|5:צְמֵאָה|10-:לִצְמֹא~לצמוא|4:צָמֵא|25-:צִמְאוּ
+צנף Hitpael -|1:הִצְטַנְּפָה|3:יִצְטַנֵּף|5:מִצְטַנֶּפֶת|8:הִצְטַנֵּף|10:לְהִצְטַנֵּף|6:מִצְטַנְּפִים|14:הִצְטַנַּפְנוּ
+קהי Hifil L|1GL:הִקְהֲתָה|3:יַקְהֶה|8:הַקְהֵה|10:לְהַקְהוֹת|24:יַקְהוּ|7:מַקְהוֹת|17:הִקְהוּ
+קום Hitpolel W|1:הִתְקוֹמְמָה|3:יִתְקוֹמֵם|5:מִתְקוֹמֶמֶת|8:הִתְקוֹמֵם|10:לְהִתְקוֹמֵם|4:מִתְקוֹמֵם|20:תִּתְקוֹמֵם
+קלס Hitpael -|1:הִתְקַלְּסָה|3:יִתְקַלֵּס|5:מִתְקַלֶּסֶת|8:הִתְקַלֵּס|10:לְהִתְקַלֵּס|6:מִתְקַלְּסִים|22:תִּתְקַלְּסוּ
+קרטע Piel Q|1:קִרְטְעָה|3QG:יְקַרְטֵעַ|5QG:מְקַרְטַעַת|8QG:קַרְטַע|10QG:לְקַרְטֵעַ|24:יְקַרְטְעוּ|7:מְקַרְטְעוֹת|25:קַרְטְעוּ
+רצע Kal -|1:רָצְעָה|3G:יִרְצַע|5G:רוֹצַעַת|8G:רְצַע|10G:לִרְצֹעַ~לרצוע|4:רוֹצֵעַ|14:רָצַעְנוּ
+שלי Kal L|1:שָׁלְתָה|3:יִשְׁלֶה|8:שְׁלֵה|10:לִשְׁלוֹת|24:יִשְׁלוּ|30:שְׁלוּיוֹת|6:שׁוֹלִים|17:שָׁלוּ|28:שְׁלוּיָה
+שלל Nifal -|1:נִשְׁלְלָה|3:יִשָּׁלֵל~יישלל|5:נִשְׁלֶלֶת|8:הִשָּׁלֵל~הישלל|10:לְהִשָּׁלֵל~להישלל|7:נִשְׁלָלוֹת|20:תִּשָּׁלֵל~תישלל
+שמט Hufal -|1:הֻשְׁמְטָה~הושמטה|3:יֻשְׁמַט~יושמט|5:מֻשְׁמֶטֶת~מושמטת|24:יֻשְׁמְטוּ~יושמטו|4:מֻשְׁמָט~מושמט|22:תֻּשְׁמְטוּ~תושמטו`;
+
+// Curated advanced forms from the Academy's tables. Each cell records a slot, an
+// optional form-specific gzarot override, and the attested spellings.
+function advancedBank(sourceText) {
+  return sourceText.trim().split(/\r?\n/).flatMap(line => {
+    const [heading, ...cells] = line.split("|");
+    const [root, stem, defaultFeatures] = heading.split(" ");
+    const source = root === "שלי"
+      ? academy + "?" + new URLSearchParams({action:"netiot",shoresh:root,binyan:"קל (במשמע של הוצאה מן המים)"})
+      : academySource(root, stem);
+    return cells.map(cell => {
+      const [, position, features, word, full] = /^(\d+)([GQALNYW-]*):([^~]+)(?:~(.+))?$/.exec(cell);
+      const index = Number(position);
+      const [tense, person] = index < slots.length
+        ? slots[index] : ["הווה (סביל)", slots[index - slots.length + 4][1]];
+      const mask = Array.from(features || defaultFeatures).reduce((flags, feature) => flags | (bit[feature] || 0), 0);
+      return {key:heading + " " + position, root, stem, tense, person, word, mask, source,
+        alternatives:full ? full.split("/") : [], advanced:true};
+    });
+  });
+}
+
+const bank = [
+  ...formBank(document.getElementById("attested-forms").textContent), ...passiveBank(),
+  ...advancedBank(advancedRows)
+];
+const available = (mask, level=3) => bank.filter(form =>
+  (form.mask & mask) === form.mask && (level === 3 || !form.advanced));
 const fields = form => [form.tense, form.person, Array.from(form.root).join("־"), building[form.stem][0]];
 const sample = array => array[Math.floor(Math.random() * array.length)];
 
@@ -456,8 +532,9 @@ function challengeWeight(form) {
 }
 
 function drawForm(eligible, mask, previousRoot, level=1, history=[]) {
-  const regular = eligible.filter(form => form.mask === 0);
-  const marked = eligible.filter(form => form.mask !== 0);
+  const usable = level === 3 ? eligible : eligible.filter(form => !form.advanced);
+  const regular = usable.filter(form => form.mask === 0);
+  const marked = usable.filter(form => form.mask !== 0);
   const selectedCount = categories.filter(([key]) => (mask & bit[key]) !== 0).length;
   const regularChance = !marked.length ? 1 : regular.length ? regularOdds[selectedCount] : 0;
   const group = Math.random() < regularChance ? regular : marked;
@@ -473,10 +550,11 @@ function drawForm(eligible, mask, previousRoot, level=1, history=[]) {
   const candidates = fresh.length ? fresh : remaining;
   const featured = group === marked && Math.random() < combinedOdds[level]
     ? candidates.filter(form => combinesGzarot(form)) : [];
-  const uncommon = level === 3 ? candidates.filter(form => lessCommon.has(form.root + " " + form.stem)) : [];
-  // A narrow filter can leave very few advanced roots. Prefer them without exhausting variety.
-  const enoughUncommon = new Set(uncommon.map(form => form.root)).size >= 4;
-  const choices = featured.length ? featured : enoughUncommon ? uncommon : candidates;
+  const pool = featured.length ? featured : candidates;
+  const challengePool = level === 3 ? pool.filter(form => form.advanced) : [];
+  // Keep some room for the original bank, especially in narrow combined-gzara pools.
+  const preferredChance = new Set(challengePool.map(form => form.root)).size >= 4 ? .88 : .40;
+  const choices = challengePool.length && Math.random() < preferredChance ? challengePool : pool;
   const formsPerRoot = new Map();
   const formsPerBuilding = new Map();
   for (const form of choices) {
@@ -484,7 +562,8 @@ function drawForm(eligible, mask, previousRoot, level=1, history=[]) {
     const binyan = building[form.stem][0];
     formsPerBuilding.set(binyan, (formsPerBuilding.get(binyan) || 0) + 1);
   }
-  const recentRoots = new Set(history.slice(-4).map(form => form.root));
+  const recentRoots = new Set(history.slice(level === 3 ? -8 : -4).map(form => form.root));
+  const diversePool = level === 3 && [...formsPerRoot.keys()].some(root => !recentRoots.has(root));
   const previous = history.at(-1);
   const earlier = history.at(-2);
   const repeatStem = previous && earlier && building[previous.stem][0] === building[earlier.stem][0]
@@ -492,10 +571,9 @@ function drawForm(eligible, mask, previousRoot, level=1, history=[]) {
   const repeatTense = previous && earlier && previous.tense === earlier.tense ? previous.tense : "";
   const weights = choices.map(form => {
     const challenge = level === 1 ? 1 : challengeWeight(form);
-    const frequency = level === 3 && !enoughUncommon && !featured.length
-      && lessCommon.has(form.root + " " + form.stem) ? 2.5 : 1;
-    // Normalize by the square root so richer paradigms get some, rather than all, of their raw advantage.
-    const rootWeight = (recentRoots.has(form.root) ? .45 : 1) / Math.sqrt(formsPerRoot.get(form.root));
+    const frequency = level === 3 && (form.advanced || lessCommon.has(form.root + " " + form.stem)) ? 2 : 1;
+    const rootWeight = (recentRoots.has(form.root) ? (diversePool ? .12 : .45) : 1)
+      / Math.pow(formsPerRoot.get(form.root), level === 3 ? 1 : .5);
     const binyan = building[form.stem][0];
     const stemWeight = (binyan === repeatStem ? .57 : 1) / Math.pow(formsPerBuilding.get(binyan), .22);
     const tenseWeight = form.tense === repeatTense ? .65 : 1;
@@ -592,9 +670,8 @@ function conceal() {
 
 function setMask(mask) {
   activeMask = mask;
-  pool = available(mask);
+  updatePool();
   toggles.forEach((box,i) => { box.checked = Boolean(mask & (1 << i)); });
-  byId("count").textContent = pool.length.toLocaleString("he-IL") + " צורות זמינות";
   try { localStorage.setItem(storageKey, String(mask)); } catch {}
   if (result && (result.mask & mask) !== result.mask) {
     result = undefined;
@@ -603,6 +680,11 @@ function setMask(mask) {
     values.forEach(value => { value.textContent = "—"; });
     announcement.textContent = "הגזרות עודכנו. אפשר להגריל שוב.";
   }
+}
+
+function updatePool() {
+  pool = available(activeMask, level);
+  byId("count").textContent = pool.length.toLocaleString("he-IL") + " צורות זמינות";
 }
 
 function updateControls() {
@@ -711,7 +793,7 @@ async function spin() {
   const selected = drawForm(pool, activeMask, lastRoot, level, drawHistory);
   lastRoot = selected.root;
   drawHistory.push(selected);
-  if (drawHistory.length > 4) drawHistory.shift();
+  if (drawHistory.length > 8) drawHistory.shift();
   conceal();
   updateControls();
   const contest = mode === "contest";
@@ -749,6 +831,7 @@ modeContest.addEventListener("click",() => changeMode("contest"));
 difficultyButtons.forEach(button => button.addEventListener("click",() => {
   if (byId("difficulty").disabled) return;
   level = Number(button.dataset.level);
+  updatePool();
   updateControls();
 }));
 byId("restart").addEventListener("click",() => {
