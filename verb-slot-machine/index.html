@@ -702,13 +702,95 @@ function mergeParadigms(original, imported) {
   return [...forms.values()];
 }
 
-const bank = mergeParadigms([
+// חפי״צ is a separate pattern, not ordinary נפ״י/ו. It is not one of
+// the currently supported categories. Regular realizations of these roots
+// (and genuine נפ״י/ו realizations such as נוֹצָר) remain valid.
+const hafitzRoots = new Set(["יצב","יצק","יצע","יצת","יצג","יצר","יזע","יזמ"]);
+function unsupportedHafitz(form) {
+  if (!hafitzRoots.has(form.root)) return false;
+  if (["Hifil","Hufal"].includes(form.stem) && (form.mask & bit.Y)) return true;
+  if (form.stem === "Kal" && (form.mask & bit.Y)) return true;
+  if (["Kal","Nifal","Hifil","Hufal"].includes(form.stem)) {
+    const second = form.root[1];
+    const doubled = new RegExp(second + "\\p{M}*\\u05BC", "u");
+    return doubled.test(form.word.normalize("NFD"));
+  }
+  return false;
+}
+function auditGzara(form) {
+  let {mask,word} = form;
+  const {root,stem,tense,person} = form;
+  // The נ of נ-ת-ך survives in these נפעל forms; unlike נִתַּךְ.
+  if (root === "נתך" && stem === "Nifal" && ["עתיד","ציווי","שם הפועל"].includes(tense)) mask &= ~bit.N;
+  // The imperative of נ-ס-ק loses the first radical.
+  if (root === "נסק" && stem === "Kal" && tense === "ציווי") mask |= bit.N;
+  // A חטף under a root guttural, not the ordinary prefix of פיעל/פועל.
+  if (root === "טהר" && stem === "Hitpael" && word.includes("ֲ")) mask |= bit.G;
+  if (["אכל","חקר"].includes(root) && stem === "Kal" && tense === "הווה (סביל)" && word.includes("ֲ")) mask |= bit.G;
+  if (tense === "עתיד" && person === "מדבר/ת" && (
+      (stem === "Piel" && ["חקי","רצי"].includes(root)) || (stem === "Pual" && root === "רגש"))) mask &= ~bit.G;
+  // In קל the ת/י/נ future prefixes change to פתח before initial ח,
+  // while the initial אֶ of first-person future is entirely regular.
+  if (stem === "Kal" && tense === "עתיד" && ["חלף","חצב"].includes(root)) {
+    if (person === "מדבר/ת") mask &= ~bit.G;
+    else mask |= bit.G;
+  }
+  if (root === "עבר" && stem === "Kal" && tense === "ציווי" && ["נוכחת","נוכחים/ות"].includes(person)) mask &= ~bit.G;
+  // Final furtive patach, and the shortened imperative of ר-י-ח.
+  if (root === "רצע" && stem === "Kal" && tense === "הווה" && person === "יחיד") mask |= bit.G;
+  if (root === "ריח" && stem === "Hifil" && tense === "ציווי" && person === "נוכח") mask |= bit.G;
+  // קמץ קטן in the הופעל of ח-כ-ם, not the usual קיבוץ.
+  if (root === "חכם" && stem === "Hufal") {
+    mask |= bit.G;
+    word = word.replace(/ָָ/g,"ׇ");
+  }
+  // In קל past, the unvocalized final א after קמץ/צירי is an actual
+  // נל״א realization; forms such as מָצְאָה retain the regular pattern.
+  if (stem === "Kal" && tense === "עבר" && root.length === 3 && root.endsWith("א") &&
+      /[ֵָ]א(?![\p{M}])/u.test(word)) mask |= bit.A;
+  if (root === "מלא" && stem === "Kal" && ["עתיד","ציווי"].includes(tense) && word.includes("לֶא")) mask |= bit.A;
+  return {...form,mask,word};
+}
+const sourceBank = mergeParadigms([
   ...formBank(document.getElementById("attested-forms").textContent), ...passiveBank(),
   ...advancedBank(advancedRows)
 ],paradigmBank(quizParadigms));
-const available = (mask, level=3) => bank.filter(form =>
-  (form.mask & mask) === form.mask && (level === 3 || !form.advanced));
-const fields = form => [form.tense, form.person, Array.from(form.root).join("־"), building[form.stem][0]];
+const rawBank = sourceBank.filter(form => !unsupportedHafitz(form)).map(auditGzara);
+// Keep one ordinary gender label per prompt. In the future the modern plural
+// is the primary form for feminine plural; the traditional form remains valid.
+const plainPerson = form => ({
+  "מדבר/ת":"מדבר", "מדברים/ות":"מדברים",
+  "נוכחים/ות":form.tense === "עתיד" ? "נוכחות" : "נוכחים",
+  "נסתרים/ות":form.tense === "עתיד" ? "נסתרות" : "נסתרים"
+}[form.person] || form.person);
+const bank = rawBank.map(form => ({...form, person:plainPerson(form),
+  classicalFuture:form.tense === "עתיד" && ["נוכחות","נסתרות"].includes(form.person)}));
+const exerciseKey = form => [form.root,form.stem,form.tense,form.person].join("|");
+const surfaceKey = form => [form.root,form.stem,form.tense,form.word.normalize("NFC")].join("|");
+function available(mask, level=3) {
+  const eligible = bank.filter(form => !form.classicalFuture &&
+    (form.mask & mask) === form.mask && (level === 3 || !form.advanced));
+  // Several source records/valid variants of a prompt must not get extra tickets.
+  const prompts = new Map();
+  for (const form of eligible) {
+    const key = exerciseKey(form);
+    const existing = prompts.get(key);
+    if (!existing || (form.advanced && !existing.advanced)) prompts.set(key,form);
+  }
+  // Identical vocalized forms in different persons share a single draw ticket.
+  // The displayed person is chosen only after that ticket wins.
+  const surfaces = new Map();
+  for (const form of prompts.values()) {
+    const key = surfaceKey(form);
+    const existing = surfaces.get(key);
+    if (existing) existing.equivalentPrompts.push(form);
+    else surfaces.set(key,{...form,equivalentPrompts:[form]});
+  }
+  return [...surfaces.values()];
+}
+const fields = form => [form.tense === "הווה (סביל)" ? "הווה" : form.tense,
+  form.person, Array.from(form.root).join("־"),
+  form.tense === "הווה (סביל)" ? "קל סביל" : building[form.stem][0]];
 const sample = array => array[Math.floor(Math.random() * array.length)];
 
 function challengeWeight(form) {
@@ -980,7 +1062,8 @@ function animateReel(reel, value, candidates, target, duration) {
 async function spin() {
   if (running || !pool.length || (mode === "contest" && !["ready","correct"].includes(round))) return;
   running = true;
-  const selected = drawForm(pool, activeMask, lastRoot, level, drawHistory);
+  const ticket = drawForm(pool, activeMask, lastRoot, level, drawHistory);
+  const selected = sample(ticket.equivalentPrompts || [ticket]);
   lastRoot = selected.root;
   drawHistory.push(selected);
   if (drawHistory.length > 8) drawHistory.shift();
